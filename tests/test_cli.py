@@ -46,6 +46,36 @@ another-project = "{version}"
 """
 
 
+@pytest.mark.parametrize("ignore_reverts", (True, False))
+def test_changelog_reverts(
+    create_git_commit,
+    create_git_repository,
+    github_output_path,
+    ignore_reverts,
+):
+    git = create_git_repository(
+        (
+            "pyproject.toml",
+            BADABUMP_CONFIG_SEMVER_TOML
+            + f"changelog_ignore_reverts = {str(ignore_reverts).lower()}\n"
+            + PYPROJECT_TOML.format(version="1.0.0"),
+            "feat: Initial commit",
+        ),
+        tag=("v1.0.0", "1.0.0 Release"),
+    )
+    (git.path / "file.txt").write_text("")
+    create_git_commit(git.path, 'Revert "fix: Show the old prompt"')
+    assert main(["-C", str(git.path), "--ci"]) == 0
+
+    for content in (
+        (git.path / "CHANGELOG.md").read_text(),
+        github_output_path.read_text(),
+    ):
+        assert ("Reverts:" in content) is not ignore_reverts
+        assert ("Show the old prompt" in content) is not ignore_reverts
+        assert "1.0.1" in content
+
+
 @pytest.mark.parametrize(
     "pyproject_toml",
     (

@@ -19,3 +19,18 @@ Manage changelog and bump project version number using conventional commits from
 - Works on [Python](https://www.python.org/) 3.10+
 - BSD licensed
 - Source, issues, and pull requests [on GitHub](https://github.com/playpauseandstop/badabumps)
+
+## Reverts in the changelog
+
+Git's `Revert "…"` subjects and conventional `revert:` commits appear in a
+**Reverts** section after the other changes. Reverts of release commits such as
+`Revert "chore: 1.2.3 Release (#42)"` are omitted.
+
+To hide all reverts in the changelog file and Git release notes, set the
+following in `pyproject.toml` or `.badabump.toml`. This only affects the output,
+not version selection.
+
+```toml
+[tool.badabump]
+changelog_ignore_reverts = true
+```

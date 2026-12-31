@@ -161,6 +161,7 @@ def main(argv: Argv | None = None) -> int:
         ChangeLogTypeEnum.git_commit,
         project_config.changelog_format_type_git,
         ignore_footer_urls=project_config.changelog_ignore_footer_urls,
+        ignore_reverts=project_config.changelog_ignore_reverts,
     )
     echo_value(
         "\nChangeLog\n\n",

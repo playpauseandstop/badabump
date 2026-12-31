@@ -21,6 +21,7 @@ CHANGELOG_EMPTY = "No changes since last pre-release"
 COMMIT_TYPE_FEATURE = "feat"
 COMMIT_TYPE_FIX = "fix"
 COMMIT_TYPE_REFACTOR = "refactor"
+COMMIT_TYPE_REVERT = "revert"
 COMMIT_TYPE_UNKNOWN = "unknown"
 
 COMMIT_TYPE_SUBJECT_RE = re.compile(
@@ -28,6 +29,14 @@ COMMIT_TYPE_SUBJECT_RE = re.compile(
 )
 COMMIT_TYPE_SCOPE_RE = re.compile(
     r"^(?P<commit_type>[^\(]+)\((?P<scope>[^\)]+)\)$"
+)
+
+GIT_REVERT_RE = re.compile(r'^Revert (?P<description>".+"(?: \(#\d+\))?)$')
+# Both the release and the revert may carry a squash-merge PR number.
+RELEASE_REVERT_RE = re.compile(
+    r'(?P<quote>"?)(?:chore: )?\d+\.\d+\.\d+'
+    r"(?:(?:a|b|rc)\d+|-(?:alpha|beta|rc)\.\d+)?"
+    r" Release(?: \(#\d+\))?(?P=quote)(?: \(#\d+\))?"
 )
 
 ISSUE_RE = re.compile(
@@ -87,6 +96,15 @@ class ConventionalCommit:
     def from_git_commit(cls, git_commit: str, *, strict: bool = True) -> Self:
         subject, *body = git_commit.splitlines()
         body_str = "\n".join(body[1:]) if body else None
+
+        # The quoted subject may itself contain a conventional commit.
+        revert = GIT_REVERT_RE.match(subject)
+        if revert is not None:
+            return cls(
+                raw_commit_type=COMMIT_TYPE_REVERT,
+                description=revert["description"],
+                body=body_str,
+            )
 
         maybe_matched = COMMIT_TYPE_SUBJECT_RE.match(subject)
         if maybe_matched is not None:
@@ -150,12 +168,16 @@ class ChangeLog:
     other_commits: tuple[ConventionalCommit, ...] = dataclasses.field(
         init=False
     )
+    revert_commits: tuple[ConventionalCommit, ...] = dataclasses.field(
+        init=False
+    )
 
     def __post_init__(self) -> None:
         feature_commits: list[ConventionalCommit] = []
         fix_commits: list[ConventionalCommit] = []
         refactor_commits: list[ConventionalCommit] = []
         other_commits: list[ConventionalCommit] = []
+        revert_commits: list[ConventionalCommit] = []
 
         for commit in self.commits:
             if commit.commit_type == COMMIT_TYPE_FEATURE:
@@ -164,6 +186,9 @@ class ChangeLog:
                 fix_commits.append(commit)
             elif commit.commit_type == COMMIT_TYPE_REFACTOR:
                 refactor_commits.append(commit)
+            elif commit.commit_type == COMMIT_TYPE_REVERT:
+                if not RELEASE_REVERT_RE.fullmatch(commit.description):
+                    revert_commits.append(commit)
             else:
                 other_commits.append(commit)
 
@@ -171,6 +196,7 @@ class ChangeLog:
         object.__setattr__(self, "fix_commits", tuple(fix_commits))
         object.__setattr__(self, "refactor_commits", tuple(refactor_commits))
         object.__setattr__(self, "other_commits", tuple(other_commits))
+        object.__setattr__(self, "revert_commits", tuple(revert_commits))
 
     def format(  # noqa: A003
         self,
@@ -179,10 +205,8 @@ class ChangeLog:
         *,
         is_pre_release: bool = False,
         ignore_footer_urls: bool = True,
+        ignore_reverts: bool = False,
     ) -> str:
-        if not self.commits:
-            return CHANGELOG_EMPTY
-
         is_git_commit = changelog_type == ChangeLogTypeEnum.git_commit
         is_rst = format_type == FormatTypeEnum.rst
 
@@ -227,9 +251,14 @@ class ChangeLog:
         refactor = format_block("Refactoring:", self.refactor_commits)
         others = format_block("Other:", self.other_commits)
 
-        return "\n\n".join(
-            item for item in (features, fixes, refactor, others) if item
+        reverts = (
+            None
+            if ignore_reverts
+            else format_block("Reverts:", self.revert_commits)
         )
+
+        blocks = (features, fixes, refactor, others, reverts)
+        return "\n\n".join(item for item in blocks if item) or CHANGELOG_EMPTY
 
     @classmethod
     def from_git_commits(

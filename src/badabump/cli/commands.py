@@ -154,6 +154,7 @@ def update_changelog_file(
         ChangeLogTypeEnum.changelog_file,
         config.changelog_format_type_file,
         is_pre_release=next_version.pre_release is not None,
+        ignore_reverts=config.changelog_ignore_reverts,
     )
 
     if next_version.pre_release is None:

@@ -11,6 +11,7 @@ from badabump.constants import (
     DEFAULT_CHANGELOG_FORMAT_TYPE_FILE,
     DEFAULT_CHANGELOG_FORMAT_TYPE_GIT,
     DEFAULT_CHANGELOG_IGNORE_FOOTER_URLS,
+    DEFAULT_CHANGELOG_IGNORE_REVERTS,
     DEFAULT_PR_BRANCH_FORMAT,
     DEFAULT_PR_TITLE_FORMAT,
     DEFAULT_PROJECT_TYPE,
@@ -56,6 +57,7 @@ class ProjectConfig:
     )
     changelog_file_include_date: bool = DEFAULT_CHANGELOG_FILE_INCLUDE_DATE
     changelog_ignore_footer_urls: bool = DEFAULT_CHANGELOG_IGNORE_FOOTER_URLS
+    changelog_ignore_reverts: bool = DEFAULT_CHANGELOG_IGNORE_REVERTS
 
     post_bump_hook: str | None = None
     strict_mode: bool = DEFAULT_STRICT_MODE
@@ -79,6 +81,7 @@ class ProjectConfig:
         maybe_ignore_footer_urls = config_data.get(
             "changelog_ignore_footer_urls"
         )
+        maybe_ignore_reverts = config_data.get("changelog_ignore_reverts")
         maybe_strict_mode = config_data.get("strict")
 
         return cls(
@@ -113,6 +116,9 @@ class ProjectConfig:
             ),
             changelog_ignore_footer_urls=if_defined(
                 maybe_ignore_footer_urls, DEFAULT_CHANGELOG_IGNORE_FOOTER_URLS
+            ),
+            changelog_ignore_reverts=if_defined(
+                maybe_ignore_reverts, DEFAULT_CHANGELOG_IGNORE_REVERTS
             ),
             post_bump_hook=config_data.get("post_bump_hook"),
             strict_mode=if_defined(maybe_strict_mode, DEFAULT_STRICT_MODE),

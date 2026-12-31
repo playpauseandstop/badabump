@@ -219,6 +219,90 @@ def test_changelog_ignore_footer_urls(ignore_footer_urls, expected):
 - {expected}Update logic behind math operations"""
 
 
+@pytest.mark.parametrize(
+    "changelog_type, format_type, header",
+    (
+        (
+            ChangeLogTypeEnum.changelog_file,
+            FormatTypeEnum.markdown,
+            "## Reverts:",
+        ),
+        (
+            ChangeLogTypeEnum.git_commit,
+            FormatTypeEnum.markdown,
+            "Reverts:\n--------",
+        ),
+        (ChangeLogTypeEnum.changelog_file, FormatTypeEnum.rst, "**Reverts:**"),
+        (ChangeLogTypeEnum.git_commit, FormatTypeEnum.rst, "**Reverts:**"),
+    ),
+)
+def test_reverts_come_last(changelog_type, format_type, header):
+    changelog = ChangeLog.from_git_commits(
+        (
+            "docs: New examples",
+            'Revert "feat(api): Export reports" (#44)',
+            "revert(ui): New layout\n\nRef: #40",
+        ),
+    )
+    content = changelog.format(changelog_type, format_type)
+
+    assert content.endswith(
+        f"- New examples\n\n{header}\n\n"
+        "- [#40] (**ui**) New layout\n"
+        '- "feat(api): Export reports" (#44)'
+    )
+    assert not changelog.has_minor_change
+    assert changelog.has_micro_change
+
+
+@pytest.mark.parametrize(
+    "subject",
+    (
+        'Revert "chore: 26.1.0 Release (#233)" (#234)',
+        'revert: "chore: 22.1.0 Release (#207)" (#208)',
+        "revert: 21.2.0 Release (#68) (#69)",
+        'Revert "chore: 1.2.3 Release"',
+        "revert: chore: 1.2.3rc1 Release",
+        "revert: chore: 1.2.3-alpha.1 Release",
+    ),
+)
+def test_omit_release_reverts(subject):
+    changelog = ChangeLog.from_git_commits((subject,))
+    content = changelog.format(
+        ChangeLogTypeEnum.changelog_file, FormatTypeEnum.markdown
+    )
+    assert content == CHANGELOG_EMPTY
+
+
+def test_revert_without_conventional_subject():
+    commit = ConventionalCommit.from_git_commit(
+        'Revert "Update examples"\n\nThis reverts commit abc123.'
+    )
+    assert commit.commit_type == "revert"
+    assert commit.description == '"Update examples"'
+    assert commit.body == "This reverts commit abc123."
+
+
+def test_ignore_reverts_does_not_change_version_decisions():
+    changelog = ChangeLog.from_git_commits(
+        ("revert!: chore: 1.2.3 Release tooling",)
+    )
+    content = changelog.format(
+        ChangeLogTypeEnum.changelog_file,
+        FormatTypeEnum.markdown,
+        is_pre_release=True,
+    )
+    assert content.startswith("### Reverts:")
+    assert "Release tooling" in content
+    hidden = changelog.format(
+        ChangeLogTypeEnum.git_commit,
+        FormatTypeEnum.markdown,
+        ignore_reverts=True,
+    )
+    assert hidden == CHANGELOG_EMPTY
+    assert changelog.has_breaking_change
+
+
 def test_changelog_invalid_commit():
     with pytest.raises(ValueError):
         ChangeLog.from_git_commits([INVALID_COMMIT])
